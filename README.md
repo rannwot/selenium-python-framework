@@ -1,18 +1,27 @@
-# Selenium + Python Automation Framework
+# Selenium + Python sample
 
-A production-style test automation framework using **Page Object Model (POM)**, **pytest**, and **SauceDemo** as the target application.
+Public QA sample. This is a small Selenium + pytest suite against the public [SauceDemo](https://www.saucedemo.com) demo store. It is not client work, and it does not include client code or private credentials.
 
-## Features
+The suite uses Page Object Model classes, pytest fixtures, pytest-html and Allure results, and a GitHub Actions workflow that runs the tests in headless Chrome.
 
-- **Page Object Model** — maintainable, reusable page classes
-- **Test coverage** — login, product search/sort, checkout flows
-- **Dual reporting** — pytest-html + Allure
-- **CI/CD** — GitHub Actions runs tests headlessly on every push
+[![Selenium Tests](https://github.com/rannwot/selenium-python-framework/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rannwot/selenium-python-framework/actions/workflows/ci.yml)
 
-## Project Structure
+## What it covers
+
+15 pytest checks:
+
+- Login: valid user, invalid credentials, locked-out user, empty password
+- Inventory: sort by name and price, add a product to the cart
+- Checkout: single-item order, multi-item order, missing shipping fields
+
+`features/checkout.feature` describes the same checkout journeys in Gherkin. It is documentation only. There is no Behave or pytest-bdd runner, so CI executes the pytest files under `tests/`.
+
+## Project structure
 
 ```
 ├── .github/workflows/ci.yml   # GitHub Actions pipeline
+├── features/
+│   └── checkout.feature       # Gherkin notes for the checkout journeys
 ├── pages/                     # Page Object Model
 │   ├── base_page.py
 │   ├── login_page.py
@@ -24,7 +33,7 @@ A production-style test automation framework using **Page Object Model (POM)**, 
 │   ├── test_login.py
 │   ├── test_search.py
 │   └── test_checkout.py
-├── utils/config.py            # URLs, credentials, timeouts
+├── utils/config.py            # Public SauceDemo URL and demo accounts
 ├── pytest.ini
 └── requirements.txt
 ```
@@ -32,21 +41,19 @@ A production-style test automation framework using **Page Object Model (POM)**, 
 ## Prerequisites
 
 - Python 3.10+
-- Google Chrome (installed locally for headed runs)
+- Google Chrome
 
 ## Setup
 
-```bash
-# macOS: use python3 (there is usually no "python" command)
-python3 -m venv venv
+Create a virtual environment, then install dependencies:
 
+```bash
+python3 -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-If `venv/` already exists (like in this project), skip `python3 -m venv venv` and just activate + install.
-
-## Run Tests
+## Run tests
 
 ```bash
 # Headed (visible browser)
@@ -55,47 +62,37 @@ pytest
 # Headless
 pytest --headless
 
-# Run a specific suite
+# One suite
 pytest tests/test_login.py -v
 ```
 
-Reports are generated automatically:
+Reports are written after the run:
 
 | Report | Location |
 |--------|----------|
 | pytest-html | `reports/report.html` |
 | Allure raw results | `reports/allure-results/` |
 
-### View Allure Report Locally
+### View the Allure report locally
+
+Install the [Allure command-line tool](https://allurereport.org/docs/install/), then:
 
 ```bash
-# Install Allure CLI (macOS)
-brew install allure
-
-# Generate and open report
 allure serve reports/allure-results
 ```
 
-## Test Suites
+On macOS you can also use `brew install allure`.
 
-| Suite | What it covers |
-|-------|----------------|
-| `test_login.py` | Valid login, invalid credentials, locked user, empty password |
-| `test_search.py` | Sort by name/price, find product and add to cart |
-| `test_checkout.py` | Single/multi-item checkout, form validation |
+## CI
 
-## CI/CD
+GitHub Actions runs `.github/workflows/ci.yml` on push and on pull requests into `main`:
 
-The GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push and pull request:
+1. Installs Chrome, ChromeDriver, and Python dependencies
+2. Runs the pytest suite headlessly
+3. Uploads pytest-html and Allure results as artifacts
 
-1. Installs Python dependencies
-2. Runs all tests headlessly with Chrome
-3. Uploads pytest-html and Allure reports as artifacts
-
-After a CI run, download reports from the **Actions** tab → select the workflow run → **Artifacts**.
+Open the **Actions** tab, select a run, and download reports from **Artifacts**.
 
 ## Why SauceDemo?
 
-[SauceDemo](https://www.saucedemo.com) is a purpose-built demo site for automation practice — stable selectors, no CAPTCHA, and realistic e-commerce flows (login → browse → cart → checkout).
-
-
+[SauceDemo](https://www.saucedemo.com) is a public demo shop used for automation practice. The accounts in `utils/config.py` are the well-known SauceDemo demo logins, including `standard_user` / `secret_sauce`.

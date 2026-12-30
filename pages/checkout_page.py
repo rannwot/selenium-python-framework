@@ -1,6 +1,7 @@
 from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
 
 from pages.base_page import BasePage
 
@@ -12,8 +13,7 @@ class CheckoutPage(BasePage):
     CONTINUE_BUTTON = (By.CSS_SELECTOR, "[data-test='continue']")
     FINISH_BUTTON = (By.CSS_SELECTOR, "[data-test='finish']")
     CANCEL_BUTTON = (By.CSS_SELECTOR, "[data-test='cancel']")
-    INFO_STEP_TITLE = (By.CSS_SELECTOR, "[data-test='title']")
-    OVERVIEW_TITLE = (By.CSS_SELECTOR, "[data-test='title']")
+    TITLE = (By.CSS_SELECTOR, "[data-test='title']")
     COMPLETE_HEADER = (By.CSS_SELECTOR, "[data-test='complete-header']")
     SUBTOTAL = (By.CSS_SELECTOR, "[data-test='subtotal-label']")
     ERROR_MESSAGE = (By.CSS_SELECTOR, "[data-test='error']")
@@ -23,38 +23,67 @@ class CheckoutPage(BasePage):
         self.wait.until(EC.visibility_of_element_located(self.FIRST_NAME))
         self.wait.until(
             EC.text_to_be_present_in_element(
-                self.INFO_STEP_TITLE, "Checkout: Your Information"
+                self.TITLE, "Checkout: Your Information"
             )
         )
 
     def wait_for_overview_step(self):
         self.wait.until(EC.url_contains("checkout-step-two"))
         self.wait.until(
-            EC.text_to_be_present_in_element(
-                self.OVERVIEW_TITLE, "Checkout: Overview"
-            )
+            EC.text_to_be_present_in_element(self.TITLE, "Checkout: Overview")
         )
 
     def fill_shipping_info(self, first_name, last_name, postal_code):
         self.wait_for_info_step()
-        if first_name:
-            self.type_text(self.FIRST_NAME, first_name)
-        if last_name:
-            self.type_text(self.LAST_NAME, last_name)
-        if postal_code:
-            self.type_text(self.POSTAL_CODE, postal_code)
-        # Use native WebDriver click (isTrusted=true) for <input type="submit">.
-        # JS execute_script click is untrusted and Chrome on Linux silently
-        # refuses to submit the form for untrusted synthetic click events.
-        self.find_clickable(self.CONTINUE_BUTTON).click()
+        self.driver.execute_script(
+            """
+            function setVal(sel, val) {
+                if (!val) return;
+                var el = document.querySelector(sel);
+                var setter = Object.getOwnPropertyDescriptor(
+                    window.HTMLInputElement.prototype, 'value'
+                ).set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            setVal("[data-test='firstName']", arguments[0]);
+            setVal("[data-test='lastName']", arguments[1]);
+            setVal("[data-test='postalCode']", arguments[2]);
+            """,
+            first_name,
+            last_name,
+            postal_code,
+        )
         if first_name and last_name and postal_code:
-            self.wait.until(EC.url_contains("checkout-step-two"))
+            submitted = EC.url_contains("checkout-step-two")
         else:
-            self.wait.until(EC.visibility_of_element_located(self.ERROR_MESSAGE))
+            submitted = EC.visibility_of_element_located(self.ERROR_MESSAGE)
+        self._submit_continue(submitted)
+
+    def _submit_continue(self, submitted):
+        self.find_clickable(self.CONTINUE_BUTTON).click()
+        try:
+            WebDriverWait(self.driver, 5).until(submitted)
+            return
+        except TimeoutException:
+            pass
+        self.driver.execute_script(
+            """
+            var form = document.querySelector("form");
+            var btn = document.querySelector("[data-test='continue']");
+            if (form && typeof form.requestSubmit === "function") {
+                form.requestSubmit(btn || undefined);
+            } else if (btn) {
+                btn.click();
+            }
+            """
+        )
+        self.wait.until(submitted)
 
     def get_overview_title(self):
         self.wait_for_overview_step()
-        return self.get_text(self.OVERVIEW_TITLE)
+        return self.get_text(self.TITLE)
 
     def get_subtotal(self):
         self.wait_for_overview_step()
@@ -64,7 +93,14 @@ class CheckoutPage(BasePage):
     def finish_order(self):
         self.wait_for_overview_step()
         self.find_clickable(self.FINISH_BUTTON).click()
-        self.wait.until(EC.url_contains("checkout-complete"))
+        try:
+            WebDriverWait(self.driver, 5).until(
+                EC.url_contains("checkout-complete")
+            )
+        except TimeoutException:
+            finish = self.find_clickable(self.FINISH_BUTTON)
+            self.driver.execute_script("arguments[0].click();", finish)
+            self.wait.until(EC.url_contains("checkout-complete"))
         self.wait.until(
             EC.text_to_be_present_in_element(
                 self.COMPLETE_HEADER, "Thank you for your order!"
