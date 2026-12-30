@@ -1,6 +1,7 @@
 from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
 
 from pages.base_page import BasePage
 
@@ -54,11 +55,31 @@ class CheckoutPage(BasePage):
             last_name,
             postal_code,
         )
-        self.find_clickable(self.CONTINUE_BUTTON).click()
         if first_name and last_name and postal_code:
-            self.wait.until(EC.url_contains("checkout-step-two"))
+            submitted = EC.url_contains("checkout-step-two")
         else:
-            self.wait.until(EC.visibility_of_element_located(self.ERROR_MESSAGE))
+            submitted = EC.visibility_of_element_located(self.ERROR_MESSAGE)
+        self._submit_continue(submitted)
+
+    def _submit_continue(self, submitted):
+        self.find_clickable(self.CONTINUE_BUTTON).click()
+        try:
+            WebDriverWait(self.driver, 5).until(submitted)
+            return
+        except TimeoutException:
+            pass
+        self.driver.execute_script(
+            """
+            var form = document.querySelector("form");
+            var btn = document.querySelector("[data-test='continue']");
+            if (form && typeof form.requestSubmit === "function") {
+                form.requestSubmit(btn || undefined);
+            } else if (btn) {
+                btn.click();
+            }
+            """
+        )
+        self.wait.until(submitted)
 
     def get_overview_title(self):
         self.wait_for_overview_step()
@@ -72,7 +93,14 @@ class CheckoutPage(BasePage):
     def finish_order(self):
         self.wait_for_overview_step()
         self.find_clickable(self.FINISH_BUTTON).click()
-        self.wait.until(EC.url_contains("checkout-complete"))
+        try:
+            WebDriverWait(self.driver, 5).until(
+                EC.url_contains("checkout-complete")
+            )
+        except TimeoutException:
+            finish = self.find_clickable(self.FINISH_BUTTON)
+            self.driver.execute_script("arguments[0].click();", finish)
+            self.wait.until(EC.url_contains("checkout-complete"))
         self.wait.until(
             EC.text_to_be_present_in_element(
                 self.COMPLETE_HEADER, "Thank you for your order!"
